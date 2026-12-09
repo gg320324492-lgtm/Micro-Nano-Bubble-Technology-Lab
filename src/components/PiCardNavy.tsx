@@ -6,6 +6,7 @@
 "use client";
 
 import { motion } from "framer-motion";
+import { useState } from "react";
 import PublicImage from "@/components/PublicImage";
 import { pi, type PiTimelineItem } from "@/data/pi";
 
@@ -30,6 +31,8 @@ function fmtText(t: string): string {
 }
 
 export default function PiCardNavy() {
+  // 经历年表在手机端默认折叠（原本占 1.5 屏），桌面端由 CSS 强制展开
+  const [tlOpen, setTlOpen] = useState(false);
   // 工作经历去掉与教育经历重复的博士后条目
   const work = pi.work.filter(
     (w) => !pi.education.some((e) => e.time === w.time && e.text === w.text),
@@ -112,7 +115,9 @@ export default function PiCardNavy() {
             <p className="pi-spec__body">{pi.bio}</p>
           </SpecSection>
 
-          <SpecSection k="RESEARCH" t="研究方向">
+          {/* 研究课题：与下方独立的「研究方向」区块区分命名，避免首页出现两个「研究方向」。
+              手机端由 CSS 压成紧凑行内文本（原来 6 张卡片占 0.5 屏）。 */}
+          <SpecSection k="TOPICS" t="研究课题">
             <div className="pi-tags">
               {pi.tags.map((t, idx) => (
                 <span key={t} className="pi-tag">
@@ -124,11 +129,29 @@ export default function PiCardNavy() {
           </SpecSection>
 
           <SpecSection k="TIMELINE" t="经历年表">
-            <div className="pi-tl-cols">
-              <TlGroup title="教育经历" en="EDUCATION" items={pi.education} shortTime />
-              <TlGroup title="工作经历" en="EXPERIENCE" items={work} shortTime />
+            <button
+              type="button"
+              className="pi-tl-toggle"
+              aria-expanded={tlOpen}
+              onClick={() => setTlOpen((v) => !v)}
+            >
+              <span className="pi-tl-toggle__t">
+                {tlOpen ? "收起经历年表" : "展开完整经历"}
+              </span>
+              <span className="pi-tl-toggle__n">
+                教育 {pi.education.length} · 工作 {work.length} · 兼职 {pi.service.length}
+              </span>
+              <span className="pi-tl-toggle__ico" aria-hidden="true">
+                {tlOpen ? "−" : "+"}
+              </span>
+            </button>
+            <div className={tlOpen ? "pi-tl-body is-open" : "pi-tl-body"}>
+              <div className="pi-tl-cols">
+                <TlGroup title="教育经历" en="EDUCATION" items={pi.education} shortTime />
+                <TlGroup title="工作经历" en="EXPERIENCE" items={work} shortTime />
+              </div>
+              <TlGroup title="学术兼职与荣誉" en="SERVICE & HONORS" items={pi.service} inline />
             </div>
-            <TlGroup title="学术兼职与荣誉" en="SERVICE & HONORS" items={pi.service} inline />
           </SpecSection>
 
           <motion.div

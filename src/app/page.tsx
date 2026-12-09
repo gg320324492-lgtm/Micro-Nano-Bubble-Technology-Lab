@@ -14,6 +14,7 @@ import { showcasePhotos } from "@/data/showcase";
 import { pickArray, pickObject } from "@/lib/data";
 
 import NavyHero from "@/components/home/NavyHero";
+import SectionNav from "@/components/home/SectionNav";
 import { Reveal } from "@/components/motion/MotionEngine";
 import LabIntroSection from "@/components/home/LabIntroSection";
 import ResearchSectionNavy from "@/components/ResearchSectionNavy";
@@ -171,29 +172,47 @@ export default function HomePage() {
   return (
     <main className="relative theme-navy">
       <NavyHero />
+      {/* 首页章节锚点导航（仅手机端）：固定在顶部、层级低于页眉，
+          页眉下滑隐藏后露出，正好在阅读长页面时可用 */}
+      <SectionNav />
       {/* 内容区深蓝贯穿（方向 A）；宽度控制权下放到各区块；各章以 Reveal 滑入交错入场（round 10 选定 A） */}
       <div className="relative z-40">
         <div className="space-y-16 md:space-y-24 pt-16 md:pt-20 pb-20 px-4 sm:px-6 lg:px-8">
+          {/* sec-anchor 提供 scroll-margin-top，让锚点跳转不被固定页眉与章节导航遮住 */}
           <Reveal side="left">
-            <LabIntroSection />
+            <div id="sec-pi" className="sec-anchor">
+              <LabIntroSection />
+            </div>
           </Reveal>
           <Reveal side="right">
-            <ResearchSectionNavy items={researchDirections} />
+            <div id="sec-research" className="sec-anchor">
+              <ResearchSectionNavy items={researchDirections} />
+            </div>
           </Reveal>
           <Reveal side="left">
-            <IndustrialSectionNavy items={industrialBases.slice(0, 2)} />
+            <div id="sec-industry" className="sec-anchor">
+              <IndustrialSectionNavy items={industrialBases.slice(0, 2)} />
+            </div>
           </Reveal>
           <Reveal side="bottom">
-            <OutputsSectionNavy stats={outputStats} allCards={allCards} />
+            <div id="sec-outputs" className="sec-anchor">
+              <OutputsSectionNavy stats={outputStats} allCards={allCards} />
+            </div>
           </Reveal>
           <Reveal side="right">
-            <PeopleSectionNavy allPeople={people as PersonView[]} />
+            <div id="sec-people" className="sec-anchor">
+              <PeopleSectionNavy allPeople={people as PersonView[]} />
+            </div>
           </Reveal>
           <Reveal side="left">
-            <MediaSectionNavy mediaItems={mediaDigest} photos={showcasePhotos} />
+            <div id="sec-media" className="sec-anchor">
+              <MediaSectionNavy mediaItems={mediaDigest} photos={showcasePhotos} />
+            </div>
           </Reveal>
           <Reveal side="bottom">
-            <ContactCTANavy contact={contact} />
+            <div id="sec-contact" className="sec-anchor">
+              <ContactCTANavy contact={contact} />
+            </div>
           </Reveal>
         </div>
       </div>

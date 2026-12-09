@@ -4,7 +4,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { useMemo, useState, useEffect, useRef } from "react";
+import { useMemo, useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import Container from "@/components/Container";
@@ -13,6 +13,9 @@ import { assetPath } from "@/lib/assetPath";
 import { useTheme } from "@/components/useTheme";
 
 type NavItem = { href: string; zh: string; en: string };
+
+// useSyncExternalStore 的空订阅：mounted 状态不随外部变化，只需要在客户端取 true
+const noopSubscribe = () => () => {};
 
 function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
@@ -29,9 +32,14 @@ export default function SiteHeader({
   const [scrolled, setScrolled] = useState(false);
   const [hidden, setHidden] = useState(false);
   // 抽屉用 portal 渲染到 body：header 自身带 framer-motion transform，
-  // transform 会创建包含块，position:fixed 的抽屉若留在 header 内会相对 header 定位（高度仅 4.5rem）
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  // transform 会创建包含块，position:fixed 的抽屉若留在 header 内会相对 header 定位（高度仅 4.5rem）。
+  // 用 useSyncExternalStore 判断是否已挂载到客户端（SSR 阶段没有 document），
+  // 避免在 effect 里直接 setState（react-hooks/set-state-in-effect）。
+  const mounted = useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false,
+  );
   const lastScrollYRef = useRef(0);
   // 品牌区版式与尺寸（round 19 已选定并固化：R 版式（双 logo 白底方角）× XL）
   // 此前的 G/C/O 版式、切换器与 S/M/L 尺寸已移除
