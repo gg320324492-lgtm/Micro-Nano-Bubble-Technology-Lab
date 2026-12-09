@@ -1,0 +1,91 @@
+name: 运维 · 取证：谁在 00:15 还原了 nginx 配置
+
+# 只读取证，不做任何修改。围绕 2026-12-10 00:15（配置文件 mtime）收集证据：
+#   1. journalctl 全量日志（sshd 登录、sudo、systemd 事件）
+#   2. nginx error.log（是否有 SIGHUP 重载信号）
+#   3. 配置文件 stat 时间戳（mtime/ctime/atime）
+#   4. 哪些备份文件与「还原后的配置」逐字节相同（判断还原来源）
+#   5. deploy 的 shell 历史、登录记录
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  forensics:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 收集 00:15 前后的证据
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s' "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -p 22 60.205.93.8 >> ~/.ssh/known_hosts 2>/dev/null
+
+          cat > /tmp/forensics.sh << 'REMOTE'
+          CONF=/etc/nginx/conf.d/default.conf
+          W_START="2026-12-10 00:05:00"
+          W_END="2026-12-10 00:25:00"
+
+          echo "### 1. 配置文件时间戳"
+          stat "$CONF" | sed -n '1,8p'
+
+          echo ""
+          echo "### 2. journalctl 全量（$W_START ~ $W_END）"
+          journalctl --since "$W_START" --until "$W_END" --no-pager 2>&1 | head -80
+
+          echo ""
+          echo "### 3. sshd 认证记录（同时段）"
+          journalctl -u ssh --since "$W_START" --until "$W_END" --no-pager 2>&1 | head -40
+
+          echo ""
+          echo "### 4. nginx error.log 同时段（SIGHUP 重载信号）"
+          if [ -r /var/log/nginx/error.log ]; then
+            grep -E "2026/12/10 00:(0[5-9]|1[0-9]|2[0-5])" /var/log/nginx/error.log | head -30
+          else
+            echo "(无读取权限 /var/log/nginx/error.log)"
+            ls -l /var/log/nginx/ 2>&1 | head -8
+          fi
+
+          echo ""
+          echo "### 5. 与「还原后配置」逐字节相同的备份（判断还原来源）"
+          # 还原后的内容已不存在，取修复前的备份作为比对基准
+          REF="$HOME/default.conf.bak.newsfix.20261209233750"
+          if [ -f "$REF" ]; then
+            for f in /etc/nginx/conf.d/*.bak* "$HOME"/*.bak*; do
+              [ -f "$f" ] || continue
+              if cmp -s "$f" "$REF"; then
+                echo "内容相同: $f  ($(stat -c '%s 字节  mtime=%y' "$f"))"
+              fi
+            done
+          else
+            echo "(基准备份不存在: $REF)"
+          fi
+
+          echo ""
+          echo "### 6. 当前配置与各备份的大小对照"
+          ls -l "$CONF" "$HOME"/*.bak* 2>/dev/null
+
+          echo ""
+          echo "### 7. deploy 的 shell 历史（尾部 30 行）"
+          tail -30 "$HOME/.bash_history" 2>&1 | head -35
+
+          echo ""
+          echo "### 8. 登录记录 last / lastb"
+          last -n 12 2>&1 | head -15
+          echo "--- 失败登录 ---"
+          lastb -n 8 2>&1 | head -10
+
+          echo ""
+          echo "### 9. 可能管理配置的服务/进程"
+          systemctl list-units --type=service --state=running --no-pager 2>/dev/null | grep -viE "systemd|dbus|snapd|ssh|networkd|resolved|chronyd|rsyslog|multipath|polkit|accounts|udisk|upower|packagekit|unattended|apt-daily" | head -20
+          echo "--- 近期有写 conf.d 权限的进程 ---"
+          ps -eo user,pid,etime,cmd --sort=-etime 2>/dev/null | grep -iE "nginx|ansible|chef|puppet|salt|deploy|sync" | grep -v grep | head -15
+          REMOTE
+
+          ssh -p 22 -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes \
+            deploy@60.205.93.8 'bash -s' < /tmp/forensics.sh
