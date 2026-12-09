@@ -1,0 +1,110 @@
+name: 运维 · 修复 /news 被屏蔽规则误伤
+
+# 背景：mnb-lab.cn 的「屏蔽常见漏洞路径」规则里 news$ 仍会匹配无尾斜杠的 /news，
+# 导致手输 mnb-lab.cn/news 或带查询参数的分享链接被 return 444（直接断开连接）。
+# 修法：在 mnb-lab.cn 的 server 块内插入 location = /news 精确重定向（= 优先级高于正则）。
+#
+# 安全约束：
+#   - 只改 mnb-lab.cn 的 server 块，绝不动 agent.mnb-lab.cn 的规则
+#   - 改前备份，改后 sudo nginx -t，测试失败自动回滚
+#   - 幂等：已存在则跳过
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 备份 → 插入精确重定向 → nginx -t → reload
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s' "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -p 22 60.205.93.8 >> ~/.ssh/known_hosts 2>/dev/null
+
+          cat > /tmp/fix.sh << 'REMOTE'
+          set -euo pipefail
+          CONF=/etc/nginx/conf.d/default.conf
+          BAK="$CONF.bak.newsfix.$(date +%Y%m%d%H%M%S)"
+
+          # 1. 先备份（沿用目录里 default.conf.bak.* 的既有惯例）
+          cp -p "$CONF" "$BAK"
+          echo "备份: $BAK"
+
+          # 2. 幂等检查 + 插入
+          python3 - << 'PY'
+          import re, sys
+          p = "/etc/nginx/conf.d/default.conf"
+          src = open(p, encoding="utf-8").read()
+          lines = src.split("\n")
+
+          if any("location = /news {" in l for l in lines):
+              print("已存在 location = /news，跳过修改")
+              sys.exit(0)
+
+          # 只认带 news$ 锚定的那条（mnb-lab.cn）；agent.mnb-lab.cn 那条是不带锚定的 news
+          idx = [i for i, l in enumerate(lines) if "news$" in l and "location ~*" in l]
+          if len(idx) != 1:
+              print(f"匹配到 {len(idx)} 条含 news$ 的 location 规则，期望恰好 1 条，中止")
+              sys.exit(1)
+          i = idx[0]
+
+          # 向上找最近的 server_name，确认这条规则属于 mnb-lab.cn 而非 agent
+          sn = None
+          for j in range(i, -1, -1):
+              m = re.search(r"server_name\s+([^;]+);", lines[j])
+              if m:
+                  sn = m.group(1).strip()
+                  break
+          if sn != "mnb-lab.cn www.mnb-lab.cn":
+              print(f"该规则属于 server_name = {sn}，不是 mnb-lab.cn，中止")
+              sys.exit(1)
+
+          block = [
+              "    # /news 是本站真实页面（媒体与风采）。无尾斜杠形式会被下方 news$ 规则 444 屏蔽，",
+              "    # 这里用精确匹配（= 优先级高于正则）重定向到规范地址，与其他页面行为一致。",
+              "    location = /news {",
+              "        return 301 /news/;",
+              "    }",
+              "",
+          ]
+          lines[i:i] = block
+          open(p, "w", encoding="utf-8").write("\n".join(lines))
+          print("已插入 location = /news 精确重定向")
+          PY
+
+          # 3. nginx -t 把关，通过才 reload；失败则回滚
+          if sudo nginx -t; then
+            sudo systemctl reload nginx
+            echo "RELOAD OK"
+          else
+            echo "nginx -t 失败，回滚到 $BAK"
+            cp -p "$BAK" "$CONF"
+            exit 1
+          fi
+
+          echo "### 改动后的相关配置"
+          grep -n -B2 -A4 "location = /news" "$CONF"
+          REMOTE
+
+          ssh -p 22 -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes \
+            deploy@60.205.93.8 'bash -s' < /tmp/fix.sh
+
+      - name: 验证线上行为
+        run: |
+          echo "### /news（应 301 → /news/）"
+          curl -sI --max-time 20 https://mnb-lab.cn/news | grep -iE "^HTTP/|^location:"
+          echo "### /news/（应 200）"
+          curl -s -o /dev/null -w "%{http_code}\n" --max-time 20 https://mnb-lab.cn/news/
+          echo "### 屏蔽规则仍然生效（应非 200）"
+          for p in /admin /blog /wp-admin; do
+            printf "%-12s → %s\n" "$p" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://mnb-lab.cn$p" || echo RESET)"
+          done
+          echo "### agent.mnb-lab.cn 未受影响（应 200）"
+          curl -s -o /dev/null -w "%{http_code}\n" --max-time 20 https://agent.mnb-lab.cn/
