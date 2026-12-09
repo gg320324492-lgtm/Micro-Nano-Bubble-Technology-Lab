@@ -1,10 +1,16 @@
-name: 运维 · 排查配置被还原的原因（只读）
+name: 运维 · 应用 /news 与 /NEWS 重定向
 
-# 上一轮插入的 location = /news 在 12-10 00:15 被还原为修复前状态（28490 字节）。
-# 本工作流只读，查三件事：
-#   1. 当前配置是否与我的备份逐字节相同（确认是否完全回退、有无其他改动）
-#   2. 是否有 cron / systemd timer 会自动还原配置
-#   3. 还原后 nginx 是否被 reload 过（当前 /news 实测 444，说明已生效）
+# 在 mnb-lab.cn 的 server 块内、屏蔽规则之前插入：
+#     location ~* ^/news$ { return 301 /news/; }
+#
+# 要点：
+#   - 用 ~* 正则而非 = 精确匹配：屏蔽规则是 ~*（不区分大小写），精确匹配只覆盖 /news，
+#     /NEWS 仍会被 444 屏蔽
+#   - 必须位于屏蔽规则之前：nginx 按出现顺序匹配正则 location，先匹配者胜出
+#   - 只写 ^/news$（不带 /?）：不匹配 /news/，真实页面不受影响
+#   - 只改 mnb-lab.cn 的 server 块，不动 agent.mnb-lab.cn（其规则是不带锚定的 news）
+#   - 改前备份到 deploy 家目录（/etc/nginx/conf.d 目录对 deploy 不可写）
+#   - 改后 sudo nginx -t，把关通过才 reload，失败自动回滚
 
 on:
   workflow_dispatch:
@@ -12,10 +18,10 @@ on:
     types: [opened, synchronize, reopened]
 
 jobs:
-  recon:
+  apply:
     runs-on: ubuntu-latest
     steps:
-      - name: 排查还原原因
+      - name: 备份 → 插入重定向 → nginx -t → reload
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
         run: |
@@ -25,47 +31,102 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           ssh-keyscan -p 22 60.205.93.8 >> ~/.ssh/known_hosts 2>/dev/null
 
-          cat > /tmp/recon.sh << 'REMOTE'
+          cat > /tmp/apply.sh << 'REMOTE'
+          set -euo pipefail
           CONF=/etc/nginx/conf.d/default.conf
-          BAK="$HOME/default.conf.bak.newsfix.20261209233750"
+          TS=$(date +%Y%m%d%H%M%S)
+          BAK="$HOME/default.conf.bak.newsredirect.$TS"
 
-          echo "### 当前配置 vs 我的备份（修复前状态）"
-          if [ -f "$BAK" ]; then
-            if diff -q "$BAK" "$CONF" >/dev/null; then
-              echo "完全相同 → 配置被完整回退到修复前状态，无其他改动"
-            else
-              echo "有差异："
-              diff "$BAK" "$CONF" | head -40
-            fi
+          echo "### 环境检查"
+          command -v python3 >/dev/null || { echo "服务器无 python3，中止（未做任何修改）"; exit 1; }
+          test -w "$CONF" || { echo "$CONF 不可写，中止"; exit 1; }
+
+          cp -p "$CONF" "$BAK"
+          echo "备份: $BAK"
+
+          python3 - << 'PY'
+          import re, sys
+          p = "/etc/nginx/conf.d/default.conf"
+          lines = open(p, encoding="utf-8").read().split("\n")
+
+          if any("location ~* ^/news$" in l for l in lines):
+              print("已存在 location ~* ^/news$，跳过修改")
+              sys.exit(0)
+
+          # 只认带 news$ 锚定的那条（mnb-lab.cn）；agent.mnb-lab.cn 那条是不带锚定的 news
+          idx = [i for i, l in enumerate(lines) if "news$" in l and "location ~*" in l]
+          if len(idx) != 1:
+              print(f"匹配到 {len(idx)} 条含 news$ 的 location 规则，期望恰好 1 条，中止")
+              sys.exit(1)
+          i = idx[0]
+
+          # 向上找最近的 server_name，确认这条规则属于 mnb-lab.cn 而非 agent
+          sn = None
+          for j in range(i, -1, -1):
+              m = re.search(r"server_name\s+([^;]+);", lines[j])
+              if m:
+                  sn = m.group(1).strip()
+                  break
+          if sn != "mnb-lab.cn www.mnb-lab.cn":
+              print(f"该规则属于 server_name = {sn}，不是 mnb-lab.cn，中止")
+              sys.exit(1)
+
+          # 向上吞掉紧邻的注释行，插在整段注释之前，保持注释与屏蔽规则的归属关系
+          j = i
+          while j > 0 and lines[j - 1].strip().startswith("#"):
+              j -= 1
+
+          block = [
+              "    # /news 是本站真实页面（媒体与风采）。无尾斜杠形式（含大小写变体）会被下方 news$ 规则 444 屏蔽。",
+              "    # 这里用正则 location 重定向到规范地址，与其他页面无尾斜杠形式的行为一致。",
+              "    # 必须位于下方屏蔽规则之前：nginx 按出现顺序匹配正则 location，先匹配者胜出。",
+              "    # 只用 ^/news$（不带 /?）：不匹配 /news/，真实页面不受影响。",
+              "    location ~* ^/news$ {",
+              "        return 301 /news/;",
+              "    }",
+              "",
+          ]
+          lines[j:j] = block
+          open(p, "w", encoding="utf-8").write("\n".join(lines))
+          print("已插入 location ~* ^/news$ 重定向")
+          PY
+
+          if sudo nginx -t; then
+            sudo systemctl reload nginx
+            echo "RELOAD OK"
           else
-            echo "备份不存在: $BAK"
+            echo "nginx -t 失败，回滚到 $BAK"
+            cat "$BAK" > "$CONF"
+            exit 1
           fi
 
-          echo ""
-          echo "### 家目录全部备份（按时间倒序）"
-          ls -lt "$HOME" | grep -i bak || echo "(无)"
-
-          echo ""
-          echo "### deploy 用户的 crontab"
-          crontab -l 2>&1 | head -20 || echo "(无 crontab)"
-
-          echo ""
-          echo "### root 的 crontab（需 sudo，可能无权限）"
-          sudo -n crontab -l 2>&1 | head -20 || echo "(无权限或无 crontab)"
-
-          echo ""
-          echo "### /etc/cron.d 与 systemd timer"
-          ls -lt /etc/cron.d/ 2>/dev/null | head -10
-          systemctl list-timers --all --no-pager 2>/dev/null | head -12
-
-          echo ""
-          echo "### nginx 最近 reload 记录"
-          journalctl -u nginx --since "2 hours ago" --no-pager 2>/dev/null | tail -15 || echo "(无 journal 权限)"
-
-          echo ""
-          echo "### 近期登录记录"
-          last -n 8 2>/dev/null || echo "(无权限)"
+          echo "### 改动后的配置（确认重定向位于屏蔽规则之前）"
+          grep -n -B4 -A12 "location ~\* \^/news\$" "$CONF"
           REMOTE
 
           ssh -p 22 -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes \
-            deploy@60.205.93.8 'bash -s' < /tmp/recon.sh
+            deploy@60.205.93.8 'bash -s' < /tmp/apply.sh
+
+      - name: 验证线上行为
+        run: |
+          echo "### /news 大小写变体（均应 301 → /news/）"
+          for p in /news /NEWS /News /nEwS "/news?utm_source=x"; do
+            printf "%-22s → " "$p"
+            curl -sI --max-time 20 "https://mnb-lab.cn$p" | grep -iE "^HTTP/|^location:" | tr -d '\r' | paste -sd' '
+          done
+          echo "### /news/ 真实页面（应 200，不能被重定向）"
+          curl -s -o /dev/null -w "%{http_code}\n" --max-time 20 https://mnb-lab.cn/news/
+          echo "### 相近路径不受影响（应 200）"
+          for p in /newss /news/sub /thenews; do
+            printf "%-14s → %s\n" "$p" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://mnb-lab.cn$p" || echo RESET)"
+          done
+          echo "### 屏蔽规则仍生效（应非 200）"
+          for p in /admin /blog /wp-admin; do
+            printf "%-14s → %s\n" "$p" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://mnb-lab.cn$p" || echo RESET)"
+          done
+          echo "### 全站回归（均应 200）"
+          for p in / /research/ /publications/ /people/ /honors/ /showcase/ /industrialization/ /contact/; do
+            printf "%-20s → %s\n" "$p" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "https://mnb-lab.cn$p" || echo ERR)"
+          done
+          echo "### agent.mnb-lab.cn 未受影响（应 200）"
+          curl -s -o /dev/null -w "%{http_code}\n" --max-time 20 https://agent.mnb-lab.cn/
