@@ -1,0 +1,45 @@
+name: 运维 · 读取服务器 nginx 配置
+
+# 只读侦察：打印 /etc/nginx/conf.d/default.conf 的结构与权限，不做任何修改。
+# 用 workflow_dispatch 手动触发；密钥来自 secrets.SSH_PRIVATE_KEY（与部署工作流同一把）。
+# 注意：此工作流放在独立分支上，避免 push 到 main 触发 deploy-aliyun.yml。
+
+on:
+  workflow_dispatch:
+
+jobs:
+  recon:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 读取 nginx 配置结构
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s' "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -p 22 60.205.93.8 >> ~/.ssh/known_hosts 2>/dev/null
+
+          cat > /tmp/recon.sh << 'REMOTE'
+          echo "### whoami / hostname"
+          whoami; hostname
+          echo ""
+          echo "### /etc/nginx/conf.d/ 权限"
+          ls -l /etc/nginx/conf.d/
+          echo ""
+          echo "### default.conf 是否对 deploy 可写"
+          test -w /etc/nginx/conf.d/default.conf && echo "WRITABLE" || echo "NOT-writable"
+          echo ""
+          echo "### 结构：server_name / location / return 444 / try_files"
+          grep -nE "server_name|location|return 444|try_files|rewrite|proxy_pass" /etc/nginx/conf.d/default.conf
+          echo ""
+          echo "### 含 news 的行及其上下文"
+          grep -n -B3 -A6 "news" /etc/nginx/conf.d/default.conf || echo "(无 news)"
+          echo ""
+          echo "### deploy 的 sudo 能力"
+          sudo -n -l 2>&1 | tail -20
+          REMOTE
+
+          ssh -p 22 -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes \
+            deploy@60.205.93.8 'bash -s' < /tmp/recon.sh
