@@ -6,6 +6,8 @@ name: 运维 · 读取服务器 nginx 配置
 
 on:
   workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened]
 
 jobs:
   recon:
