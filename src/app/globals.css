@@ -952,11 +952,18 @@ html[data-theme="light"] .brand__subtitle {
 .navy-hero__kicker {
   align-items: center;
   gap: 0.625rem;
+  padding: 0.375rem 0.875rem 0.375rem 0.625rem;
+  border-radius: 999px;
+  /* 轮播图多为自带文字的科普信息图：给 kicker 一个局部胶囊衬底，
+     避免与图内标题碰撞（不是整条背景带，不影响页眉透明）。
+     不加 backdrop-filter：大面积 blur 会拖慢首屏合成与截图。 */
+  background: rgba(var(--navy-scrim-rgb), 0.62);
   font-size: 0.8125rem;
   letter-spacing: 0.22em;
   color: var(--navy-accent-bright);
   font-weight: 600;
   margin-bottom: 1.375rem;
+  text-shadow: 0 1px 2px rgba(var(--navy-shadow-rgb), 0.9);
 }
 
 @media (min-width: 48rem) {
@@ -2803,8 +2810,13 @@ html[data-theme="light"] .brand__subtitle {
   color: var(--navy-accent-bright);
 }
 
+/* display:flex + column：分类/标题/英文/简介必须各自成行。
+   此前是 block，子元素全是 inline span，margin-top/bottom 与 max-width 全部失效，
+   四段文字会挤在同一行（桌面与移动端同样受影响） */
 .rspA-body {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .rspA-cat {
@@ -4601,7 +4613,7 @@ html[data-theme="light"] .brand__subtitle {
   .rdp-hero__grid,
   .rdpE-module,
   .rdpE-stack {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .rdpE-module__aside {
@@ -4621,11 +4633,11 @@ html[data-theme="light"] .brand__subtitle {
 /* ── 手机端回退覆盖块（置于文件尾，确保在所有基础规则之后生效；勿在它之前插入同特异性的基础规则） ── */
 @media (max-width: 47.9375rem) {
   .pi-tl-cols {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .pi-tl-items--two {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .pi-tl-inline {
@@ -4634,15 +4646,15 @@ html[data-theme="light"] .brand__subtitle {
   }
 
   .pi-tl-item {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .rs-collage {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .rs-cell__link {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .rs-cell--flip .rs-cell__body {
@@ -4650,19 +4662,19 @@ html[data-theme="light"] .brand__subtitle {
   }
 
   .idz-halves {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .opt-stats {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .opt-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .opt-row__link {
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto minmax(0, 1fr);
   }
 
   .opt-row__no,
@@ -4671,7 +4683,7 @@ html[data-theme="light"] .brand__subtitle {
   }
 
   .ppl-counts {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .ppl-tl-wrap {
     padding-left: 0;
@@ -4693,11 +4705,11 @@ html[data-theme="light"] .brand__subtitle {
   }
 
   .ppl-tl-people {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .med-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.625rem;
   }
 
@@ -4714,7 +4726,7 @@ html[data-theme="light"] .brand__subtitle {
   }
 
   .cta-split {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .cta-panel--info {
@@ -4724,25 +4736,7 @@ html[data-theme="light"] .brand__subtitle {
 
   .cta-panel__contactrow {
     min-width: 0;
-    .ftr-wrap {
-    padding: 2rem 1.25rem 1.5rem;
   }
-
-  .ftr-classic,
-  .ftr-manual {
-    grid-template-columns: 1fr;
-    gap: 1.75rem;
-  }
-
-  .ftr-beian {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .ftr-beian--center {
-    align-items: center;
-  }
-}
 }
 
 /* ── 页脚（全站共享 · round 09 三版式本地对比：classic/manual/compact） ── */
@@ -5894,3 +5888,435 @@ html[data-theme="light"] .brand__subtitle {
   opacity: 0.8;
 }
 
+
+/* ================================================================
+   动效方案与页眉模式（html[data-motion] / html[data-header]）
+   由 src/components/MotionSwitch.tsx 切换，src/lib/motion.ts 持久化
+   ================================================================ */
+
+/* ── 页眉：透明模式 ──
+   首屏完全透明，轮播图从顶栏下完整透出；顶部加一层向下渐隐的遮罩保证导航可读。
+   滚动后转为毛玻璃。实底模式（solid）保持原有实底深蓝。 */
+html[data-header="transparent"] .site-header--navy {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-bottom-color: transparent;
+}
+
+/* 关键：线上版 .navy-hero 用 -mt-[5rem] 顶入页眉下方、轮播图从 top:5rem 开始，
+   导致页眉区域露出的是 hero 的深蓝底色而不是图片。
+   透明模式下让轮播图从页面最顶部铺满（top:0），页眉真正叠在图上；
+   但 hero 高度仍要减去页眉高度，否则底部「四大研究方向」条会被推到首屏之外。 */
+html[data-header="transparent"] .navy-hero {
+  margin-top: 0;
+  min-height: calc(100dvh - 4.5rem);
+}
+
+html[data-header="transparent"] .navy-hero__media {
+  top: 0;
+}
+
+/* 透明档：页眉区域不加任何遮罩 —— 完全透明。
+   导航文字的可读性靠自身的多层描边阴影保证（见下方 text-shadow 规则），
+   而不是靠一条背景带。 */
+html[data-header="transparent"] .site-header--navy::before {
+  display: none;
+}
+
+/* 透明档下导航文字压在轮播图上（可能是亮色图），用多层描边保证可读 */
+html[data-header="transparent"] .site-header--navy > div > a,
+html[data-header="transparent"] .site-header--navy > div > nav a,
+html[data-header="transparent"] .site-header--navy .brand__title,
+html[data-header="transparent"] .site-header--navy .brand__subtitle {
+  text-shadow:
+    0 1px 2px rgba(var(--navy-shadow-rgb), 0.95),
+    0 0 10px rgba(var(--navy-shadow-rgb), 0.85),
+    0 0 22px rgba(var(--navy-shadow-rgb), 0.6);
+}
+
+/* 描边在浅灰/白色轮播面板上仍不足以保证对比度：
+   给每个导航项加局部深色半透明胶囊底（不是整条页眉背景带）。
+   不加 backdrop-filter —— 大面积 blur 会拖慢首屏合成。 */
+html[data-header="transparent"] .site-header--navy .nav__link {
+  background: rgba(var(--navy-scrim-rgb), 0.5);
+  color: var(--navy-ink);
+}
+
+html[data-header="transparent"] .site-header--navy .nav__link:hover,
+html[data-header="transparent"] .site-header--navy .nav__link.is-active {
+  background: rgba(var(--navy-scrim-rgb), 0.72);
+  color: #ffffff;
+}
+
+/* 滚动后：毛玻璃淡入 */
+html[data-header="transparent"] .site-header--navy.site-header--scrolled {
+  background: rgba(var(--navy-scrim-rgb), 0.58);
+  -webkit-backdrop-filter: blur(20px) saturate(1.35);
+  backdrop-filter: blur(20px) saturate(1.35);
+  border-bottom-color: rgba(var(--navy-scrim-rgb), 0.22);
+}
+
+/* 滚动后有毛玻璃衬底，描边可减弱 */
+html[data-header="transparent"] .site-header--navy.site-header--scrolled > div > a,
+html[data-header="transparent"] .site-header--navy.site-header--scrolled > div > nav a,
+html[data-header="transparent"] .site-header--navy.site-header--scrolled .brand__title,
+html[data-header="transparent"] .site-header--navy.site-header--scrolled .brand__subtitle {
+  text-shadow: 0 1px 6px rgba(var(--navy-shadow-rgb), 0.6);
+}
+
+/* 内页（无 hero 垫底）透明模式下仍需实底，否则白字压白底不可读 */
+html[data-header="transparent"] body:not(:has(.theme-navy)):not(:has(.navy-hero)) .site-header--navy {
+  background: var(--navy-bg);
+}
+
+html[data-header="transparent"] body:not(:has(.theme-navy)):not(:has(.navy-hero)) .site-header--navy::before {
+  display: none;
+}
+
+/* ── 页眉：实底模式 ──
+   始终实底深蓝，导航可读性最高；关闭 backdrop blur 与顶部渐变遮罩。
+   特异性高于基础 .site-header--navy 规则。 */
+html[data-header="solid"] .site-header--navy {
+  background: var(--navy-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-bottom: 1px solid rgba(var(--navy-scrim-rgb), 0.22);
+}
+
+html[data-header="solid"] .site-header--navy::before {
+  display: none;
+}
+
+html[data-header="solid"] .site-header--navy.site-header--scrolled {
+  background: var(--navy-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-bottom-color: rgba(var(--navy-scrim-rgb), 0.22);
+}
+
+/* ── 动效方案：off（关闭全部动效） ── */
+html[data-motion="off"],
+html[data-motion="off"] *,
+html[data-motion="off"] *::before,
+html[data-motion="off"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* ── 动效方案：full 才启用的增强效果 ── */
+html:not([data-motion="full"]) [data-motion-only="full"] {
+  display: none !important;
+}
+
+/* 完整档：卡片悬停的轻微上浮与光标高光（基础档只有颜色过渡） */
+html[data-motion="full"] .motion-lift {
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-motion="full"] .motion-lift:hover {
+  transform: translate3d(0, -4px, 0);
+  box-shadow: 0 22px 60px -28px rgba(var(--navy-shadow-rgb), 0.55);
+}
+
+/* 完整档：光标高光（JS 写入 --mx / --my） */
+html[data-motion="full"] [data-spot] {
+  position: relative;
+}
+
+html[data-motion="full"] [data-spot]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: inherit;
+  background: radial-gradient(
+    26rem circle at var(--mx, 50%) var(--my, 0%),
+    rgba(var(--navy-accent-rgb), 0.16),
+    transparent 60%
+  );
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+html[data-motion="full"] [data-spot]:hover::after {
+  opacity: 1;
+}
+
+/* ── 切换器浮层（右下角，不占文档流） ── */
+.motion-switch {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+  font-family: var(--font-sans, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif);
+}
+
+.motion-switch__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.875rem;
+  border-radius: 999px;
+  border: 1px solid var(--navy-line);
+  background: rgba(var(--navy-scrim-rgb), 0.86);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  color: var(--navy-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  box-shadow: 0 8px 28px -12px rgba(var(--navy-shadow-rgb), 0.7);
+  transition: border-color 0.25s ease, background 0.25s ease;
+}
+
+.motion-switch__toggle:hover {
+  border-color: var(--navy-accent);
+  background: rgba(var(--navy-scrim-rgb), 0.94);
+}
+
+.motion-switch__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--navy-accent);
+  box-shadow: 0 0 0.5rem var(--navy-accent);
+}
+
+.motion-switch__cur {
+  padding: 0.0625rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(var(--navy-accent-rgb), 0.18);
+  color: var(--navy-accent-bright);
+  font-size: 0.75rem;
+}
+
+.motion-switch__panel {
+  width: min(19rem, calc(100vw - 2rem));
+  padding: 1rem 1.125rem;
+  border-radius: 0.875rem;
+  border: 1px solid var(--navy-line);
+  background: rgba(var(--navy-scrim-rgb), 0.94);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  box-shadow: 0 20px 60px -20px rgba(var(--navy-shadow-rgb), 0.8);
+  color: var(--navy-ink);
+}
+
+.motion-switch__row + .motion-switch__row {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--navy-line-soft);
+}
+
+.motion-switch__label {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--navy-mute);
+  margin-bottom: 0.5rem;
+}
+
+.motion-switch__seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 0.625rem;
+  border: 1px solid var(--navy-line-soft);
+  background: rgba(var(--navy-scrim-rgb), 0.5);
+}
+
+.motion-switch__seg button {
+  padding: 0.4375rem 0.5rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--navy-ink-dim);
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.motion-switch__seg button:hover {
+  color: var(--navy-ink);
+  background: rgba(var(--navy-accent-rgb), 0.1);
+}
+
+.motion-switch__seg button.is-on {
+  background: var(--navy-cta-bg);
+  color: var(--navy-cta-ink);
+}
+
+.motion-switch__desc {
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--navy-ink-dim);
+}
+
+.motion-switch__hint {
+  margin-top: 0.875rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--navy-line-soft);
+  font-size: 0.6875rem;
+  color: var(--navy-mute);
+}
+
+@media (max-width: 47.9375rem) {
+  .motion-switch {
+    right: 0.75rem;
+    bottom: 0.75rem;
+  }
+
+  .motion-switch__toggle {
+    padding: 0.4375rem 0.75rem;
+    font-size: 0.75rem;
+  }
+}
+
+/* 打印时隐藏切换器 */
+@media print {
+  .motion-switch {
+    display: none !important;
+  }
+}
+
+/* ── 页脚手机端回退（必须置于文件尾：.ftr-* 基础规则在 4763 行之后，
+      同特异性的回退规则若写在前面会被基础规则覆盖） ── */
+@media (max-width: 47.9375rem) {
+  .ftr-wrap {
+    padding: 2rem 1.25rem 1.5rem;
+  }
+
+  .ftr-classic,
+  .ftr-manual {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
+  }
+
+  .ftr-beian {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .ftr-beian--center {
+    align-items: center;
+  }
+}
+
+/* ── 顶栏手机端：品牌区整体收缩，避免标题撑满把「联系」/汉堡按钮挤出屏幕 ── */
+@media (max-width: 47.9375rem) {
+  .site-header--navy > div {
+    gap: 0.375rem;
+    padding-inline: 0.875rem;
+  }
+
+  .brand {
+    flex: 1 1 auto;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .brand__logo {
+    width: 1.875rem;
+    height: 1.875rem;
+  }
+
+  /* 移动端只留课题组名，「天津大学」与英文副标题隐藏 */
+  .brand__title-tju,
+  .brand__subtitle {
+    display: none;
+  }
+
+  .brand__title {
+    font-size: 0.9375rem;
+    letter-spacing: 0.02em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* 「联系」按钮不允许被压成竖排。
+     注意：Next.js Link 渲染的 href 是 /contact/（带尾斜杠），
+     写成 a[href="/contact"] 匹配不到，必须用 ^= 前缀匹配 */
+  .site-header--navy > div > a[href^="/contact"] {
+    flex-shrink: 0;
+    white-space: nowrap;
+    padding-inline: 0.5rem;
+  }
+}
+
+/* 窄屏（≤380px）：隐藏「联系」按钮，把宽度让给品牌区（联系入口在抽屉与页脚都有） */
+@media (max-width: 23.75rem) {
+  .site-header--navy > div > a[href^="/contact"] {
+    display: none;
+  }
+}
+
+/* ── 研究方向列表手机端：.rspA-row 桌面是 5.5rem 1fr 24rem 三列，
+      移动端 24rem 图片列会把 1fr 正文列压到 0 宽（标题竖排）→ 改单列堆叠 ── */
+@media (max-width: 47.9375rem) {
+  .rspA-list {
+    padding: 1.5rem 1.25rem 0;
+  }
+
+  .rspA-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+    padding: 1.5rem 0;
+    min-height: 0;
+    align-items: start;
+  }
+
+  .rspA-no {
+    font-size: 1.5rem;
+  }
+
+  .rspA-brief {
+    font-size: 0.8125rem;
+    line-height: 1.75;
+  }
+
+  .rspA-media {
+    width: 100%;
+  }
+}
+/* ── TAB 栏手机端：.ct-tabs--pub 四个按钮（中文 + 英文小字）按 min-content
+      撑到 ~490px，超出 390px 视口 → 收紧内边距/间距，英文小字缩到 9px ── */
+@media (max-width: 47.9375rem) {
+  .ct-tabs {
+    gap: 0.25rem;
+    padding: 0.375rem;
+  }
+
+  .ct-tabs__btn {
+    min-width: 0;
+    padding: 0.5rem 0.5rem;
+    white-space: nowrap;
+  }
+
+  .ct-tabs--pub {
+    gap: 0.25rem;
+    padding: 0.375rem;
+  }
+
+  .ct-tabs--pub .ct-tabs__btn {
+    min-width: 0;
+    padding: 0.5rem 0.125rem;
+  }
+
+  /* 英文副标签：缩字号 + 收字距，保证 "Projects" 不撑破按钮 */
+  .ct-tabs--pub .ct-tabs__btn > span:last-child {
+    font-size: 0.5625rem;
+    letter-spacing: 0.02em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

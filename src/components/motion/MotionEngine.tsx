@@ -2,11 +2,14 @@
 // 全站动效引擎（round 10 选定 A · 滑入交错）
 // Reveal 章节级入场（左/右/下方向滑入 + 弹性收尾）；RevealItem 卡片级自下交错
 // slide variants：dirX 非零时水平滑入 72px，否则自下浮起 44px；弹性 ease [0.22, 1, 0.36, 1]
-// prefers-reduced-motion 用户由全局 CSS 兜底禁用
+// 动效方案（html[data-motion]）：off 时直接渲染终态，不做入场。
+// 系统 prefers-reduced-motion 只决定**默认档位**（首次访问默认 off），
+// 用户在切换器里显式选择后以用户为准。
 "use client";
 
 import { motion, type Variants } from "framer-motion";
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
+import { MOTION_EVENT, type MotionLevel } from "@/lib/motion";
 
 export type RevealSide = "left" | "right" | "bottom" | "none";
 
@@ -27,6 +30,37 @@ export function buildVariants(
   };
 }
 
+/* ── 订阅 html[data-motion]（切换器派发 MOTION_EVENT 时更新） ── */
+
+function subscribe(onChange: () => void) {
+  window.addEventListener(MOTION_EVENT, onChange);
+  return () => window.removeEventListener(MOTION_EVENT, onChange);
+}
+
+function getLevelSnapshot(): MotionLevel {
+  const v = document.documentElement.dataset.motion;
+  return v === "off" || v === "full" ? v : "base";
+}
+
+const getLevelServer = (): MotionLevel => "base";
+
+/** 当前动效方案；切换器变更时即时更新 */
+export function useMotionLevel(): MotionLevel {
+  return useSyncExternalStore(subscribe, getLevelSnapshot, getLevelServer);
+}
+
+/**
+ * 是否跳过入场动画（直接渲染终态）。
+ * 只看切换器档位：只有「关闭」才跳过。
+ * 系统 prefers-reduced-motion 影响的是**默认档位**（首次访问默认关闭，
+ * 见 lib/motion.ts 的 readMotion），但用户在切换器里显式选了基础/完整
+ * 就以用户选择为准 —— 否则在 reduce-motion 环境下三档都没有入场动画，
+ * 切换器形同虚设。
+ */
+function useSkipReveal(): boolean {
+  return useMotionLevel() === "off";
+}
+
 export function Reveal({
   children,
   side = "bottom",
@@ -40,7 +74,14 @@ export function Reveal({
   className?: string;
   margin?: string;
 }) {
+  const skip = useSkipReveal();
   const variants = buildVariants("slide", side, delay);
+
+  // 跳过入场：直接渲染终态，避免内容因停在 hidden 而不可见
+  if (skip) {
+    return <div className={className}>{children}</div>;
+  }
+
   return (
     <motion.div
       variants={variants}
@@ -65,7 +106,13 @@ export function RevealItem({
   delay?: number;
   className?: string;
 }) {
+  const skip = useSkipReveal();
   const variants = buildVariants("slide", "bottom", delay);
+
+  if (skip) {
+    return <div className={className}>{children}</div>;
+  }
+
   return (
     <motion.div
       variants={variants}

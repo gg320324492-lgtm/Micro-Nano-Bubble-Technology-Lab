@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useMemo, useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import Container from "@/components/Container";
 import { navItems as NAV } from "@/data/site";
@@ -27,6 +28,10 @@ export default function SiteHeader({
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [hidden, setHidden] = useState(false);
+  // 抽屉用 portal 渲染到 body：header 自身带 framer-motion transform，
+  // transform 会创建包含块，position:fixed 的抽屉若留在 header 内会相对 header 定位（高度仅 4.5rem）
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const lastScrollYRef = useRef(0);
   // 品牌区版式与尺寸（round 19 已选定并固化：R 版式（双 logo 白底方角）× XL）
   // 此前的 G/C/O 版式、切换器与 S/M/L 尺寸已移除
@@ -114,7 +119,10 @@ export default function SiteHeader({
               />
             </span>
             <span className="brand__textblock flex flex-col min-w-0">
-              <span className="brand__title">天津大学 微纳米气泡课题组</span>
+              <span className="brand__title">
+                <span className="brand__title-tju">天津大学</span>
+                <span className="brand__title-lab">微纳米气泡课题组</span>
+              </span>
               <span className="brand__subtitle">Micro &amp; Nano Bubble Technology Lab</span>
             </span>
           </Link>
@@ -196,9 +204,13 @@ export default function SiteHeader({
           </button>
         </div>
 
-        {/* 手机抽屉侧边栏 */}
-        <AnimatePresence>
-          {open && (
+        {/* 手机抽屉侧边栏 —— 用 portal 渲染到 body：
+            header 自身带 framer-motion transform（y 动画），transform 会创建包含块，
+            position:fixed 的抽屉留在 header 内会相对 header 定位，高度被压成 4.5rem */}
+        {mounted
+          ? createPortal(
+              <AnimatePresence>
+                {open && (
             <>
               <motion.div
                 key="drawer-mask"
@@ -271,7 +283,10 @@ export default function SiteHeader({
               </motion.aside>
             </>
           )}
-        </AnimatePresence>
+              </AnimatePresence>,
+              document.body
+            )
+          : null}
       </motion.header>
     );
   }

@@ -5,6 +5,8 @@ import { Noto_Serif_SC, JetBrains_Mono } from "next/font/google";
 
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooterNavy from "@/components/SiteFooterNavy";
+import MotionSwitch from "@/components/MotionSwitch";
+import MotionEnhance from "@/components/MotionEnhance";
 
 const notoSerif = Noto_Serif_SC({
   weight: ["400", "600", "700"],
@@ -96,10 +98,11 @@ export default function RootLayout({
     <html lang="zh-CN" className={jetbrainsMono.variable} suppressHydrationWarning>
       <body className={`min-h-dvh flex flex-col antialiased ${notoSerif.className}`} suppressHydrationWarning>
         {/* 主题防闪白：首帧前从 localStorage 读主题并设 data-theme（阻塞执行，避免闪错色）；
-            同时设 data-theme-transition="c"（圆形展开，固化），让切换动效首帧即生效 */}
+            同时设 data-theme-transition="c"（圆形展开，固化），让切换动效首帧即生效。
+            动效方案（data-motion）与页眉模式（data-header）同样在首帧前落定，避免切换器状态闪烁。 */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem("mnb-theme")||(window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");var d=document.documentElement;d.dataset.theme=t;d.dataset.themeTransition="c";}catch(e){}})();`,
+            __html: `(function(){try{var d=document.documentElement;var t=localStorage.getItem("mnb-theme")||(window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");d.dataset.theme=t;d.dataset.themeTransition="c";var m=localStorage.getItem("mnb-motion");d.dataset.motion=(m==="off"||m==="base"||m==="full")?m:(window.matchMedia("(prefers-reduced-motion: reduce)").matches?"off":"base");var h=localStorage.getItem("mnb-header");d.dataset.header=(h==="transparent"||h==="solid")?h:"transparent";}catch(e){}})();`,
           }}
         />
         <script
@@ -117,6 +120,11 @@ export default function RootLayout({
         </div>
 
         <SiteFooterNavy />
+
+        {/* 动效方案 / 页眉模式切换器（右下角浮层，不影响版式） */}
+        <MotionSwitch />
+        {/* 「完整」档增强：卡片上浮 + 光标高光 + 按钮磁吸 */}
+        <MotionEnhance />
       </body>
     </html>
   );
