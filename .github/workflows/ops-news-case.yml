@@ -1,7 +1,10 @@
-name: 运维 · 读取 /news 相关配置现状（只读）
+name: 运维 · 排查配置被还原的原因（只读）
 
-# 上一轮修复插入的 location = /news 现在找不到了，说明配置在两次运行之间被改动过。
-# 本工作流只读，不做任何修改，先看清现状再决定怎么改。
+# 上一轮插入的 location = /news 在 12-10 00:15 被还原为修复前状态（28490 字节）。
+# 本工作流只读，查三件事：
+#   1. 当前配置是否与我的备份逐字节相同（确认是否完全回退、有无其他改动）
+#   2. 是否有 cron / systemd timer 会自动还原配置
+#   3. 还原后 nginx 是否被 reload 过（当前 /news 实测 444，说明已生效）
 
 on:
   workflow_dispatch:
@@ -12,7 +15,7 @@ jobs:
   recon:
     runs-on: ubuntu-latest
     steps:
-      - name: 读取 news 相关配置
+      - name: 排查还原原因
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
         run: |
@@ -24,23 +27,44 @@ jobs:
 
           cat > /tmp/recon.sh << 'REMOTE'
           CONF=/etc/nginx/conf.d/default.conf
-          echo "### 文件信息"
-          ls -l "$CONF"
+          BAK="$HOME/default.conf.bak.newsfix.20261209233750"
+
+          echo "### 当前配置 vs 我的备份（修复前状态）"
+          if [ -f "$BAK" ]; then
+            if diff -q "$BAK" "$CONF" >/dev/null; then
+              echo "完全相同 → 配置被完整回退到修复前状态，无其他改动"
+            else
+              echo "有差异："
+              diff "$BAK" "$CONF" | head -40
+            fi
+          else
+            echo "备份不存在: $BAK"
+          fi
+
           echo ""
-          echo "### 所有含 news 的行（带行号）"
-          grep -n "news" "$CONF" || echo "(无任何 news 行)"
+          echo "### 家目录全部备份（按时间倒序）"
+          ls -lt "$HOME" | grep -i bak || echo "(无)"
+
           echo ""
-          echo "### 所有 server_name"
-          grep -n "server_name" "$CONF"
+          echo "### deploy 用户的 crontab"
+          crontab -l 2>&1 | head -20 || echo "(无 crontab)"
+
           echo ""
-          echo "### 所有 return 301 / 302 / 444 的行"
-          grep -nE "return (301|302|444)" "$CONF"
+          echo "### root 的 crontab（需 sudo，可能无权限）"
+          sudo -n crontab -l 2>&1 | head -20 || echo "(无权限或无 crontab)"
+
           echo ""
-          echo "### 家目录备份列表"
-          ls -lt "$HOME" | grep -i "bak" || echo "(无备份)"
+          echo "### /etc/cron.d 与 systemd timer"
+          ls -lt /etc/cron.d/ 2>/dev/null | head -10
+          systemctl list-timers --all --no-pager 2>/dev/null | head -12
+
           echo ""
-          echo "### 最近修改的 5 个文件（conf.d）"
-          ls -lt /etc/nginx/conf.d/ | head -6
+          echo "### nginx 最近 reload 记录"
+          journalctl -u nginx --since "2 hours ago" --no-pager 2>/dev/null | tail -15 || echo "(无 journal 权限)"
+
+          echo ""
+          echo "### 近期登录记录"
+          last -n 8 2>/dev/null || echo "(无权限)"
           REMOTE
 
           ssh -p 22 -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes \
