@@ -31,11 +31,20 @@ jobs:
           cat > /tmp/fix.sh << 'REMOTE'
           set -euo pipefail
           CONF=/etc/nginx/conf.d/default.conf
-          BAK="$CONF.bak.newsfix.$(date +%Y%m%d%H%M%S)"
+          TS=$(date +%Y%m%d%H%M%S)
+          # /etc/nginx/conf.d 目录对 deploy 不可写（只有 default.conf 文件本身可写），
+          # 所以备份不能放在同目录，改放 deploy 家目录。
+          BAK="$HOME/default.conf.bak.newsfix.$TS"
 
-          # 1. 先备份（沿用目录里 default.conf.bak.* 的既有惯例）
+          echo "### 环境检查"
+          command -v python3 >/dev/null || { echo "服务器无 python3，中止（未做任何修改）"; exit 1; }
+          test -w "$CONF" || { echo "$CONF 对当前用户不可写，中止"; exit 1; }
+          echo "python3: $(python3 --version)"
+
+          # 1. 先备份
           cp -p "$CONF" "$BAK"
           echo "备份: $BAK"
+          ls -l "$BAK"
 
           # 2. 幂等检查 + 插入
           python3 - << 'PY'
@@ -85,7 +94,7 @@ jobs:
             echo "RELOAD OK"
           else
             echo "nginx -t 失败，回滚到 $BAK"
-            cp -p "$BAK" "$CONF"
+            cat "$BAK" > "$CONF"
             exit 1
           fi
 
