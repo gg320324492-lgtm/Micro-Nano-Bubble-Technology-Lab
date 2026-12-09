@@ -55,6 +55,9 @@ function groupOrder(role: string) {
   return order[role] ?? 99;
 }
 
+/** 每个分组默认渲染的卡片数 */
+const PEOPLE_INITIAL = 6;
+
 export default function PeopleClient() {
   const reduceMotion = useReducedMotion();
   const all = pickArray<Person>(peopleModule, ["people"]).filter((p) =>
@@ -65,6 +68,9 @@ export default function PeopleClient() {
   const deferredQuery = useDeferredValue(query);
   const [roleFilter, setRoleFilter] = useState<string>("ALL");
   const [tagFilter, setTagFilter] = useState<string>("ALL");
+  // 每个分组默认只渲染前 PEOPLE_INITIAL 张卡片，其余点「展开全部」再看。
+  // 手机端每张卡片约 408px，30 张全渲染就是 14 屏；硕士组 18 人占了其中的大头。
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   const roleOptions = useMemo(() => {
     const exist = new Set(all.map((p) => String(p.role)));
@@ -254,16 +260,32 @@ export default function PeopleClient() {
 
           {/* 内容区 — V4 详情档案卡 */}
           <div className="ppl-v4">
-            {grouped.map(({ role, items }) => (
-              <section key={role}>
-                <h2 className="ppl-v4__group-title">
-                  <span className="ppl-v4__group-dot" />
-                  {roleLabel(role)}
-                  <span className="ppl-v4__group-count">({items.length})</span>
-                </h2>
-                <div className="ppl-v4__grid">{items.map((p, i) => renderV4Card(p, i))}</div>
-              </section>
-            ))}
+            {grouped.map(({ role, items }) => {
+              const isOpen = !!expanded[role];
+              const shown = isOpen ? items : items.slice(0, PEOPLE_INITIAL);
+              return (
+                <section key={role}>
+                  <h2 className="ppl-v4__group-title">
+                    <span className="ppl-v4__group-dot" />
+                    {roleLabel(role)}
+                    <span className="ppl-v4__group-count">({items.length})</span>
+                  </h2>
+                  <div className="ppl-v4__grid">{shown.map((p, i) => renderV4Card(p, i))}</div>
+                  {items.length > PEOPLE_INITIAL ? (
+                    <button
+                      type="button"
+                      className="ppl-more"
+                      aria-expanded={isOpen}
+                      onClick={() =>
+                        setExpanded((prev) => ({ ...prev, [role]: !prev[role] }))
+                      }
+                    >
+                      {isOpen ? "收起" : `展开全部 ${items.length} 人`}
+                    </button>
+                  ) : null}
+                </section>
+              );
+            })}
           </div>
         </div>
       </Section>

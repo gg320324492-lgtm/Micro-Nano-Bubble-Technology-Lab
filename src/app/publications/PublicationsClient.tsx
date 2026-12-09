@@ -114,6 +114,9 @@ function getList(mod: Record<string, unknown>): Record<string, unknown>[] {
   return Array.isArray(v) ? (v as Record<string, unknown>[]) : [];
 }
 
+/** 列表每页条数 */
+const PUB_PAGE = 10;
+
 export default function PublicationsClient() {
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState<TabKey>("papers");
@@ -122,6 +125,12 @@ export default function PublicationsClient() {
 
   const reduceMotion = useReducedMotion();
   const deferredQ = useDeferredValue(q);
+
+  // 列表默认只渲染前 PUB_PAGE 条，其余点「加载更多」再看（手机端 41 篇全渲染约 11.6 屏）。
+  // 切换 tab / 搜索词 / 年份时回到第一页：用渲染期派生，不在 effect 里 setState。
+  const listKey = `${tab}|${deferredQ}|${year}`;
+  const [page, setPage] = useState({ key: "", count: PUB_PAGE });
+  const visible = page.key === listKey ? page.count : PUB_PAGE;
 
   const publications = useMemo(() => getList(pubsMod), []);
   const patents = useMemo(() => getList(patentsMod), []);
@@ -404,7 +413,18 @@ export default function PublicationsClient() {
               </Reveal>
             ) : (
               /* V3 · 紧凑列表（已固化；V1/V2/V4 与版式/大小切换器已移除） */
-              <div className="pub-v3">{renderItems(filtered, true)}</div>
+              <>
+                <div className="pub-v3">{renderItems(filtered.slice(0, visible), true)}</div>
+                {filtered.length > visible ? (
+                  <button
+                    type="button"
+                    className="pub-more"
+                    onClick={() => setPage({ key: listKey, count: visible + PUB_PAGE })}
+                  >
+                    加载更多（还有 {filtered.length - visible} 条）
+                  </button>
+                ) : null}
+              </>
             )}
           </div>
         </div>

@@ -6462,3 +6462,47 @@ html[data-motion="full"] [data-spot]:hover::after {
   background: rgba(var(--navy-accent-rgb), 0.22);
   color: var(--navy-ink);
 }
+
+/* ================================================================
+   列表页与研究方向区减重（2026-12）
+   4. 研究方向区：手机端图片改 16:9
+   5. 成员/成果列表页「展开全部 / 加载更多」按钮
+   ================================================================ */
+
+/* ── 4. 研究方向区图片 ──
+   原来是 min-height: 17.5rem（280px），宽幅科研示意图会被裁掉两侧。
+   改 16:9 后高度降到约 201px（358px 宽），同时不再裁两侧——既省高度又显示更完整。 */
+@media (max-width: 47.9375rem) {
+  .rs-cell__link {
+    min-height: 0;
+  }
+
+  .rs-cover {
+    min-height: 0;
+    aspect-ratio: 16 / 9;
+  }
+}
+
+/* ── 5. 列表页按钮 ── */
+.ppl-more,
+.pub-more {
+  display: block;
+  width: 100%;
+  margin-top: 1rem;
+  padding: 0.6875rem 1rem;
+  border: 1px solid rgba(var(--navy-line-rgb), 0.45);
+  border-radius: 0.625rem;
+  background: rgba(var(--navy-bg2-rgb), 0.55);
+  color: var(--navy-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.ppl-more:hover,
+.pub-more:hover {
+  background: rgba(var(--navy-accent-rgb), 0.16);
+  border-color: rgba(var(--navy-accent-rgb), 0.5);
+}
