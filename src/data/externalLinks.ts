@@ -31,6 +31,20 @@ export function sortExternalLinksByDate(links: ExternalLink[]): ExternalLink[] {
 
 export const externalLinks: ExternalLink[] = [
   {
+    id: "tju-carbon-neutral-mnb-course-practice-20261210",
+    // 微信原文标题 60 余字，在列表焦点卡的 2 行内会被截断成「…」，这里压成一句完整可读的展示标题
+    title: "践行双碳战略：天大“碳中和”微专业开展微纳米气泡实践教学",
+    date: "2026-12-10",
+    description:
+      "2026年12月4日，《微纳米气泡技术低碳工程综合实践》课程开展沉浸式工程实践教学。王天志老师带领来自环境、机械、精仪、电气、建筑、化工、外语、数学等多个学院的学生，走进瑞德智创新技术（天津）有限公司与天津大学纳米农业实验站，围绕微纳米气泡设备生产制造，以及低能耗黑臭水体治理、高密度无抗生素健康鲈鱼养殖、水肥气一体化种植等应用场景开展学习交流，在真实产业场景中理解技术创新与绿色低碳发展的联系。",
+    url: "https://mp.weixin.qq.com/s/eAfzeCqUMCd0kHzTrcB03Q",
+    source: "微信公众平台 / 天津大学环境科学与工程学院",
+    tag: "教学实践",
+    thumbnail:
+      "/images/media/tju-carbon-neutral-mnb-course-practice-20261210.thumb.webp",
+    thumbnailFit: "cover",
+  },
+  {
     id: "xiqing-rongmei-mnb-equipment-mass-production-20261111",
     title: "从研发到量产 “西青造”微纳米气泡装备走向全国",
     date: "2026-11-11",
